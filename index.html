@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1769aa">
+<title>PHONE HUB — Private Barcode Stock</title>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f6;color:#172536;font:15px system-ui,Arial}
+header{background:linear-gradient(120deg,#123653,#1769aa);color:white;padding:20px 16px}
+.wrap{max-width:950px;margin:auto;padding:14px}h1{font-size:22px;margin:0}header p{margin:4px 0 0;color:#dceeff}
+.card{background:white;border:1px solid #dce4ec;border-radius:14px;padding:16px;margin:13px 0;box-shadow:0 4px 16px #102a430c}
+h2{font-size:17px;margin:0 0 13px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{display:block;font-size:13px;color:#46576a;font-weight:650;margin-bottom:5px}
+input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}
+button{border:0;border-radius:9px;padding:11px 14px;font:600 14px system-ui;cursor:pointer}
+.primary{background:#1769aa;color:white}.secondary{background:#e8eef5;color:#193b59}.danger{background:#fee2e2;color:#991b1b}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px}.muted{font-size:13px;color:#64748b}
+.notice{background:#fff8e6;border:1px solid #f4d58a;color:#75520a;border-radius:10px;padding:11px;font-size:13px}
+.hidden{display:none!important}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.stat{background:#f3f7fb;border-radius:10px;padding:11px}.stat small{display:block;color:#64748b}.stat strong{font-size:19px}
+table{border-collapse:collapse;width:100%;min-width:680px}th,td{text-align:left;padding:9px;border-bottom:1px solid #e2e8f0;font-size:13px}th{background:#f8fafc;color:#526274}
+.tablewrap{overflow:auto}.barcodeBox{border:1px dashed #bac7d5;border-radius:12px;padding:14px;text-align:center;background:#fff}
+.barcodeBox svg{max-width:100%;height:auto}.tag{font-weight:750;letter-spacing:1px}
+#login{max-width:420px;margin:8vh auto}.center{text-align:center}
+#scanner video{width:100%;max-height:300px;object-fit:cover;border-radius:10px;background:#111}
+@media(max-width:600px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.wrap{padding:10px}.card{padding:13px}}
+@media print{body{background:white}header,.no-print,#login,#app{display:none!important}#printArea{display:block!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>PHONE HUB</h1><p>Private Barcode Stock & Profit Register</p></div></header>
+<section id="login" class="wrap"><div class="card center">
+<h2>🔒 Owner Login</h2><p class="muted">Enter your private PIN</p>
+<input id="pin" type="password" inputmode="numeric" placeholder="Default PIN 1234" style="text-align:center;letter-spacing:5px">
+<div class="actions"><button class="primary" style="width:100%" onclick="unlock()">Unlock</button></div>
+<p id="loginMsg" class="muted"></p><p class="muted">First login PIN: <b>1234</b>. Change it after login.</p>
+</div></section>
+
+<main id="app" class="wrap hidden">
+<div class="notice">Owner-only register. Barcode contains only a stock ID — it does not contain purchase price. Scanning it inside this app finds the private record.</div>
+<section class="card">
+<h2>Stock Summary</h2><div class="stats">
+<div class="stat"><small>Units recorded</small><strong id="count">0</strong></div>
+<div class="stat"><small>Total purchase</small><strong id="pTotal">₹0</strong></div>
+<div class="stat"><small>Total profit</small><strong id="profitTotal">₹0</strong></div>
+</div></section>
+
+<section class="card">
+<h2 id="formHeading">Add New Mobile</h2>
+<div class="grid">
+<div><label>Brand / Model *</label><input id="model" placeholder="e.g. Vivo T4"></div>
+<div><label>IMEI / Serial number</label><input id="imei" placeholder="IMEI"></div>
+<div><label>Purchase price (private) ₹ *</label><input id="purchase" type="number" min="0" step="0.01" placeholder="18000"></div>
+<div><label>Selling price ₹ *</label><input id="selling" type="number" min="0" step="0.01" placeholder="20000"></div>
+<div><label>Customer name (optional)</label><input id="customer" placeholder="Customer name"></div>
+<div><label>Date</label><input id="date" type="date"></div>
+</div>
+<div class="actions"><button class="primary" onclick="saveRecord()">Save & Generate Barcode</button><button class="secondary" onclick="clearForm()">Clear</button></div>
+<p class="muted" id="formMsg">A unique PH stock code and barcode are generated when you save.</p>
+</section>
+
+<section class="card">
+<h2>Scan Barcode / Find Stock</h2>
+<div class="grid">
+<div><label>Enter or scan stock code</label><input id="scanCode" placeholder="Example: PH-12345678"></div>
+<div style="align-self:end"><button class="primary" style="width:100%" onclick="findByCode()">Find Private Record</button></div>
+</div>
+<div class="actions"><button class="secondary" onclick="startScanner()">📷 Scan with camera</button><button class="secondary" onclick="stopScanner()">Stop camera</button></div>
+<div id="scanner" class="hidden" style="margin-top:12px"><div id="qrReader" style="width:100%;max-width:520px;margin:auto"></div><video id="video" playsinline class="hidden"></video><p class="muted">Allow camera permission. Camera scanning generally requires HTTPS (or localhost) and a supported browser.</p></div>
+<div id="found" class="card hidden" style="background:#f7fbff">
+<h2>Private Stock Details</h2><div id="foundDetails"></div>
+<div class="actions"><button class="secondary" onclick="printSelectedBarcode()">Print barcode label</button><button class="secondary" onclick="editSelected()">Edit record</button></div>
+</div>
+<p class="muted" id="scanMsg"></p>
+</section>
+
+<section class="card">
+<h2>Private Stock Register</h2>
+<div class="tablewrap"><table><thead><tr><th>Stock Code</th><th>Model</th><th>IMEI</th><th>Purchase</th><th>Selling</th><th>Profit</th><th>Date</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="empty" class="muted">No stock saved yet.</p>
+<div class="actions"><button class="secondary" onclick="exportCSV()">Export CSV backup</button><button class="danger" onclick="lockApp()">Lock app</button></div>
+</section>
+
+<section class="card">
+<h2>Change Owner PIN</h2><div class="grid">
+<div><label>Current PIN</label><input id="oldPin" type="password" inputmode="numeric"></div>
+<div><label>New PIN (4–12 digits)</label><input id="newPin" type="password" inputmode="numeric" maxlength="12"></div>
+</div><div class="actions"><button class="secondary" onclick="changePin()">Update PIN</button></div><p id="pinMsg" class="muted"></p>
+</section>
+<div class="notice">Important: data is stored only in this browser on this device. Export CSV regularly. This PIN is a basic privacy barrier, not strong encryption. Do not use on a shared phone. Barcode labels reveal only the stock code, but someone who can unlock this app can see the purchase details.</div>
+</main>
+
+<section id="printArea" class="wrap hidden"><div class="card center"><h2>PHONE HUB — STOCK LABEL</h2><svg id="printBarcode"></svg><p id="printCode" class="tag"></p><p id="printModel"></p><p class="muted">Internal stock identification only</p></div></section>
+
+<script>
+const DATA='ph_barcode_records_v1',PINKEY='ph_barcode_pin_v1';
+let records=[],selectedId=null,editingId=null,stream=null,detector=null,scanLoop=false,html5Scanner=null;
+const $=id=>document.getElementById(id),money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function load(){try{records=JSON.parse(localStorage.getItem(DATA)||'[]')}catch(e){records=[]}}
+function persist(){localStorage.setItem(DATA,JSON.stringify(records));render()}
+function unlock(){let expected=localStorage.getItem(PINKEY)||'1234';if($('pin').value===expected){$('login').classList.add('hidden');$('app').classList.remove('hidden');load();render();$('pin').value=''}else $('loginMsg').textContent='Incorrect PIN.'}
+$('pin').addEventListener('keydown',e=>{if(e.key==='Enter')unlock()});
+function lockApp(){stopScanner();$('app').classList.add('hidden');$('login').classList.remove('hidden')}
+function makeCode(){let code;do{code='PH-'+Math.random().toString(36).slice(2,10).toUpperCase()}while(records.some(r=>r.code===code));return code}
+function saveRecord(){
+ let model=$('model').value.trim(),p=$('purchase').value,s=$('selling').value;
+ if(!model||p===''||s===''||Number(p)<0||Number(s)<0){alert('Enter model, purchase price and selling price.');return}
+ let old=editingId?records.find(r=>r.id===editingId):null;
+ let r={id:editingId||String(Date.now()),code:old?.code||makeCode(),model,imei:$('imei').value.trim(),purchase:Number(p),selling:Number(s),customer:$('customer').value.trim(),date:$('date').value||new Date().toISOString().slice(0,10)};
+ if(editingId)records=records.map(x=>x.id===editingId?r:x);else records.unshift(r);
+ selectedId=r.id;persist();clearForm();showRecord(r);$('formMsg').textContent='Saved. Your unique barcode is ready below.';
+}
+function clearForm(){['model','imei','purchase','selling','customer'].forEach(k=>$(k).value='');$('date').value=new Date().toISOString().slice(0,10);editingId=null;$('formHeading').textContent='Add New Mobile'}
+function render(){
+ $('count').textContent=records.length;$('pTotal').textContent=money(records.reduce((a,r)=>a+Number(r.purchase),0));$('profitTotal').textContent=money(records.reduce((a,r)=>a+Number(r.selling)-Number(r.purchase),0));
+ $('rows').innerHTML=records.map(r=>`<tr><td><b>${esc(r.code)}</b></td><td>${esc(r.model)}</td><td>${esc(r.imei)}</td><td>${money(r.purchase)}</td><td>${money(r.selling)}</td><td>${money(r.selling-r.purchase)}</td><td>${esc(r.date)}</td><td><button class="secondary" onclick="openRecord('${r.id}')">View</button> <button class="danger" onclick="deleteRecord('${r.id}')">Delete</button></td></tr>`).join('');
+ $('empty').classList.toggle('hidden',records.length>0);
+}
+function openRecord(id){let r=records.find(x=>x.id===id);if(r)showRecord(r)}
+function showRecord(r){
+ selectedId=r.id;$('found').classList.remove('hidden');
+ $('foundDetails').innerHTML=`<p><b>Stock code:</b> ${esc(r.code)}</p><p><b>Model:</b> ${esc(r.model)}</p><p><b>IMEI:</b> ${esc(r.imei||'—')}</p><p><b>Purchase:</b> ${money(r.purchase)}</p><p><b>Selling:</b> ${money(r.selling)}</p><p><b>Profit:</b> ${money(r.selling-r.purchase)}</p><p><b>Customer:</b> ${esc(r.customer||'—')}</p><p><b>Date:</b> ${esc(r.date)}</p><div class="barcodeBox"><svg id="shownBarcode"></svg><div class="tag">${esc(r.code)}</div></div>`;
+ if(window.JsBarcode){try{JsBarcode('#shownBarcode',r.code,{format:'CODE128',displayValue:false,height:65,margin:8,lineColor:'#111'})}catch(e){$('shownBarcode').outerHTML='<p>Barcode library unavailable. Code is shown above.</p>'}}
+}
+function findByCode(){let code=$('scanCode').value.trim().toUpperCase();let r=records.find(x=>x.code.toUpperCase()===code);if(r){$('scanMsg').textContent='Matching private record found.';showRecord(r)}else{$('found').classList.add('hidden');$('scanMsg').textContent='No matching stock code. Check the code and try again.'}}
+function editSelected(){let r=records.find(x=>x.id===selectedId);if(!r)return;editingId=r.id;['model','imei','purchase','selling','customer','date'].forEach(k=>$(k).value=r[k]??'');$('formHeading').textContent='Edit Mobile';window.scrollTo({top:0,behavior:'smooth'})}
+function deleteRecord(id){if(confirm('Delete this stock record?')){records=records.filter(x=>x.id!==id);if(selectedId===id){selectedId=null;$('found').classList.add('hidden')}persist()}}
+function printSelectedBarcode(){let r=records.find(x=>x.id===selectedId);if(!r)return;$('printCode').textContent=r.code;$('printModel').textContent=r.model;$('printArea').classList.remove('hidden');if(window.JsBarcode)JsBarcode('#printBarcode',r.code,{format:'CODE128',displayValue:false,height:85,margin:12});window.print();$('printArea').classList.add('hidden')}
+async function startScanner(){
+ $('scanner').classList.remove('hidden');
+ $('scanMsg').textContent='';
+ // Prefer html5-qrcode: it supports more Android browsers than BarcodeDetector.
+ if(window.Html5Qrcode){
+   try{
+     if(!html5Scanner) html5Scanner=new Html5Qrcode("qrReader");
+     await html5Scanner.start(
+       {facingMode:"environment"},
+       {fps:10,qrbox:{width:260,height:130},formatsToSupport:[Html5QrcodeSupportedFormats.CODE_128,Html5QrcodeSupportedFormats.CODE_39,Html5QrcodeSupportedFormats.QR_CODE]},
+       decodedText=>{$('scanCode').value=decodedText;stopScanner();findByCode()},
+       ()=>{}
+     );
+     return;
+   }catch(e){
+     $('scanMsg').textContent='Camera could not start. Check camera permission and make sure the app is opened from an HTTPS website. You can also enter the stock code manually.';
+     return;
+   }
+ }
+ // Fallback if the scanning library did not load.
+ if(!('BarcodeDetector'in window)){ $('scanMsg').textContent='Scanner library did not load and this browser does not support built-in barcode scanning. Connect to the internet, reopen the app, or enter the code manually.';return}
+ try{detector=new BarcodeDetector({formats:['code_128','code_39','qr_code']});stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});$('video').srcObject=stream;await $('video').play();scanLoop=true;scanFrame()}catch(e){$('scanMsg').textContent='Camera permission or secure-site access is required. Open this app from an HTTPS website and allow camera access.'}
+}
+async function scanFrame(){if(!scanLoop||!stream)return;try{let hits=await detector.detect($('video'));if(hits.length){$('scanCode').value=hits[0].rawValue;stopScanner();findByCode();return}}catch(e){}requestAnimationFrame(scanFrame)}
+async function stopScanner(){scanLoop=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}if(html5Scanner){try{if(html5Scanner.isScanning)await html5Scanner.stop()}catch(e){}}$('scanner').classList.add('hidden')}
+function exportCSV(){let rows=[['Stock Code','Date','Model','IMEI','Purchase','Selling','Profit','Customer'],...records.map(r=>[r.code,r.date,r.model,r.imei,r.purchase,r.selling,r.selling-r.purchase,r.customer])];let csv=rows.map(a=>a.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');let a=document.createElement('a');let u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.href=u;a.download='PHONE-HUB-stock-backup.csv';a.click();URL.revokeObjectURL(u)}
+function changePin(){let old=$('oldPin').value,n=$('newPin').value;if(old!==(localStorage.getItem(PINKEY)||'1234')){$('pinMsg').textContent='Current PIN incorrect.';return}if(!/^\d{4,12}$/.test(n)){$('pinMsg').textContent='Use 4 to 12 digits.';return}localStorage.setItem(PINKEY,n);$('oldPin').value='';$('newPin').value='';$('pinMsg').textContent='PIN updated.'}
+$('date').value=new Date().toISOString().slice(0,10);
+</script>
+</body></html>
